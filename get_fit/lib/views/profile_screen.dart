@@ -10,6 +10,7 @@ import '../presenters/friend_presenter.dart';
 import '../presenters/profile_presenter.dart';
 import 'broadcast_screen.dart';
 import 'friend_screen.dart';
+import 'notification_settings_screen.dart';
 import 'login_screen.dart';
 
 class ProfileAvatar extends StatelessWidget {
@@ -160,6 +161,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               );
             },
+          ),
+          const SizedBox(height: 16),
+          Card(
+            elevation: 4,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: ListTile(
+              leading: const Icon(Icons.notifications),
+              title: const Text('Notification Settings'),
+              subtitle: const Text('Choose which alerts you get'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const NotificationSettingsScreen()),
+              ),
+            ),
           ),
           StreamBuilder<bool>(
             stream: _isAdminStream,

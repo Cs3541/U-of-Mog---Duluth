@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../models/event_model.dart';
 import '../models/exp_model.dart';
 import '../models/feed_model.dart';
+import '../models/notification_settings_model.dart';
 import '../repositories/event_repository.dart';
 import '../presenters/home_presenter.dart';
+import '../presenters/notification_settings_presenter.dart';
 import '../views/friend_alerts.dart';
 import '../views/broadcast_alerts.dart';
 
@@ -18,6 +20,10 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final HomePresenter _presenter = HomePresenter();
   final EventRepository _eventRepository = EventRepository();
+  final NotificationSettingsPresenter _settingsPresenter =
+      NotificationSettingsPresenter();
+  late final Stream<NotificationSettings> _settingsStream =
+      _settingsPresenter.watchSettings();
 
   final Set<String> _hidden = {};
 
@@ -237,20 +243,33 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 16),
             _buildUpcomingEventsButton(),
             const SizedBox(height: 16),
-            const BroadcastAlerts(),
-            const FriendAlerts(),
-            if (_expStream != null) _buildLevelCard(),
-            if (_feedStream != null) ...[
-              const SizedBox(height: 24),
-              _buildFeed(),
-            ],
+            StreamBuilder<NotificationSettings>(
+              stream: _settingsStream,
+              builder: (context, snapshot) {
+                final settings =
+                    snapshot.data ?? const NotificationSettings();
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (settings.broadcasts) const BroadcastAlerts(),
+                    if (settings.friends) const FriendAlerts(),
+                    if (_expStream != null)
+                      _buildLevelCard(showNotices: settings.activity),
+                    if (_feedStream != null && settings.activity) ...[
+                      const SizedBox(height: 24),
+                      _buildFeed(),
+                    ],
+                  ],
+                );
+              },
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildLevelCard() {
+  Widget _buildLevelCard({required bool showNotices}) {
     return StreamBuilder<ExpStatus>(
       stream: _expStream,
       builder: (context, snapshot) {
@@ -263,14 +282,14 @@ class _HomeScreenState extends State<HomeScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (closeToLevel)
+            if (showNotices && closeToLevel)
               _buildNotice(
                 icon: Icons.trending_up,
                 color: Colors.green,
                 text: 'Almost there! Only $expLeft EXP until level '
                     '${status.level + 1}.',
               ),
-            if (status.streakDays > 0)
+            if (showNotices && status.streakDays > 0)
               _buildNotice(
                 icon: Icons.local_fire_department,
                 color: Colors.orange,

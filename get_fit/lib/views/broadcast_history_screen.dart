@@ -125,7 +125,10 @@ class _BroadcastHistoryScreenState extends State<BroadcastHistoryScreen> {
               final b = items[index];
               return Card(
                 child: ListTile(
-                  leading: const Icon(Icons.campaign, color: Colors.blue),
+                  leading: Icon(
+                    b.isForInactive ? Icons.bedtime : Icons.campaign,
+                    color: Colors.blue,
+                  ),
                   title: Text(b.title),
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -134,6 +137,10 @@ class _BroadcastHistoryScreenState extends State<BroadcastHistoryScreen> {
                       const SizedBox(height: 4),
                       Text(
                         _formatDate(context, b.sentAt),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      Text(
+                        _presenter.audienceLabel(b),
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ],

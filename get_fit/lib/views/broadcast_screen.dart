@@ -15,6 +15,8 @@ class _BroadcastScreenState extends State<BroadcastScreen> {
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _messageController = TextEditingController();
   bool _sending = false;
+  bool _inactiveOnly = false;
+  int _inactiveDays = BroadcastRules.inactiveDayChoices[1];
 
   @override
   void dispose() {
@@ -23,12 +25,51 @@ class _BroadcastScreenState extends State<BroadcastScreen> {
     super.dispose();
   }
 
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
   Future<void> _confirmAndSend() async {
+    final invalid = _presenter.validate(
+      _titleController.text,
+      _messageController.text,
+    );
+    if (invalid != null) {
+      _showMessage(invalid);
+      return;
+    }
+
+    setState(() => _sending = true);
+
+    List<String> targets = const [];
+    if (_inactiveOnly) {
+      try {
+        targets = await _presenter.findInactiveUids(_inactiveDays);
+      } catch (_) {
+        if (!mounted) return;
+        setState(() => _sending = false);
+        _showMessage('Could not look up inactive users.');
+        return;
+      }
+      if (!mounted) return;
+      if (targets.isEmpty) {
+        setState(() => _sending = false);
+        _showMessage('No users have been inactive for $_inactiveDays+ days.');
+        return;
+      }
+    }
+
+    final count = targets.length;
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Send to all users?'),
-        content: const Text('Every user will see this notification.'),
+        title: Text(_inactiveOnly
+            ? 'Send to $count inactive user${count == 1 ? '' : 's'}?'
+            : 'Send to all users?'),
+        content: Text(_inactiveOnly
+            ? 'Only users who haven\'t opened the app in $_inactiveDays+ days will see this.'
+            : 'Every user will see this notification.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -41,19 +82,24 @@ class _BroadcastScreenState extends State<BroadcastScreen> {
         ],
       ),
     );
-    if (ok != true) return;
+    if (ok != true) {
+      if (mounted) setState(() => _sending = false);
+      return;
+    }
 
-    setState(() => _sending = true);
     final error = await _presenter.send(
       _titleController.text,
       _messageController.text,
+      inactiveDays: _inactiveOnly ? _inactiveDays : null,
+      targetUids: targets,
     );
     if (!mounted) return;
     setState(() => _sending = false);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(error ?? 'Broadcast sent to all users.')),
-    );
+    _showMessage(error ??
+        (_inactiveOnly
+            ? 'Broadcast sent to $count inactive user${count == 1 ? '' : 's'}.'
+            : 'Broadcast sent to all users.'));
     if (error == null) {
       _titleController.clear();
       _messageController.clear();
@@ -80,16 +126,56 @@ class _BroadcastScreenState extends State<BroadcastScreen> {
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          const Text(
-            'Write a tip or motivational message. It will show up for every user.',
+          const Text('Write a tip or motivational message.'),
+          const SizedBox(height: 16),
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(
+                value: false,
+                icon: Icon(Icons.groups),
+                label: Text('Everyone'),
+              ),
+              ButtonSegment(
+                value: true,
+                icon: Icon(Icons.bedtime),
+                label: Text('Inactive users'),
+              ),
+            ],
+            selected: {_inactiveOnly},
+            onSelectionChanged: _sending
+                ? null
+                : (value) => setState(() => _inactiveOnly = value.first),
           ),
+          if (_inactiveOnly) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                const Text('Haven\'t opened the app in'),
+                const SizedBox(width: 12),
+                DropdownButton<int>(
+                  value: _inactiveDays,
+                  items: [
+                    for (final d in BroadcastRules.inactiveDayChoices)
+                      DropdownMenuItem(value: d, child: Text('$d+ days')),
+                  ],
+                  onChanged: _sending
+                      ? null
+                      : (value) {
+                          if (value != null) {
+                            setState(() => _inactiveDays = value);
+                          }
+                        },
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 16),
           TextField(
             controller: _titleController,
             maxLength: BroadcastRules.maxTitleLength,
             decoration: const InputDecoration(
               labelText: 'Title',
-              hintText: 'Tip of the day',
+              hintText: 'We miss you!',
               border: OutlineInputBorder(),
             ),
           ),
@@ -100,7 +186,7 @@ class _BroadcastScreenState extends State<BroadcastScreen> {
             maxLines: 4,
             decoration: const InputDecoration(
               labelText: 'Message',
-              hintText: 'Drink water before, during, and after your workout!',
+              hintText: 'Even a 10 minute workout keeps your streak alive!',
               border: OutlineInputBorder(),
             ),
           ),
@@ -114,7 +200,7 @@ class _BroadcastScreenState extends State<BroadcastScreen> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.send),
-            label: const Text('Send to everyone'),
+            label: Text(_inactiveOnly ? 'Send to inactive users' : 'Send to everyone'),
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(50),
             ),
