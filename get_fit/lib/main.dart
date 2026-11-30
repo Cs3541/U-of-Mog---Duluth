@@ -6,6 +6,7 @@ import 'views/main_navigation.dart';
 import 'views/login_screen.dart';
 import 'models/exp_model.dart';
 import 'models/profile_model.dart';
+import 'models/broadcast_model.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -34,6 +35,11 @@ void main() async {
       );
     } catch (e) {
       debugPrint('Could not set up profile: $e');
+    }
+    try {
+      await BroadcastRules.markActive(user.uid);
+    } catch (e) {
+      debugPrint('Could not update last active time: $e');
     }
     if (FirebaseAuth.instance.currentUser?.uid == user.uid) {
       badgeSync = ProfileRules.watchBadgeSync(user.uid);
