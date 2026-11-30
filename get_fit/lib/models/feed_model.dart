@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-enum FeedType { exp, levelUp, badge }
+enum FeedType { exp, levelUp, badge, progressShare }
 
 class FeedItem {
   final String id;
@@ -51,15 +51,27 @@ class FeedRules {
     required String subtitle,
     DateTime? occurredAt,
     bool timeUnknown = false,
-  }) =>
-      {
-        'type': type.name,
-        'title': title,
-        'subtitle': subtitle,
-        'achievedAt': FieldValue.serverTimestamp(),
-        if (occurredAt != null) 'occurredAt': Timestamp.fromDate(occurredAt),
-        if (timeUnknown) 'timeUnknown': true,
-      };
+  }) => {
+    'type': type.name,
+    'title': title,
+    'subtitle': subtitle,
+    'achievedAt': FieldValue.serverTimestamp(),
+    if (occurredAt != null) 'occurredAt': Timestamp.fromDate(occurredAt),
+    if (timeUnknown) 'timeUnknown': true,
+  };
+
+  static Map<String, dynamic> progressShareEntry({
+    required String senderUid,
+    required String senderName,
+    required String summary,
+  }) => {
+    'type': FeedType.progressShare.name,
+    'senderUid': senderUid,
+    'senderName': senderName,
+    'title': '$senderName shared workout progress',
+    'subtitle': summary,
+    'achievedAt': FieldValue.serverTimestamp(),
+  };
 
   static Stream<List<FeedItem>> watchRecent(String uid, {int limit = 20}) {
     return feedFor(uid)

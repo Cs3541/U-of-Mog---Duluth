@@ -1,4 +1,8 @@
+import 'package:firebase_auth/firebase_auth.dart';
+
+import '../models/friend_model.dart';
 import '../models/progress_model.dart';
+import '../repositories/friend_repository.dart';
 
 class ProgressChartData {
   const ProgressChartData({
@@ -105,10 +109,74 @@ class ProgressGraphAnalysis {
 }
 
 class ProgressPresenter {
-  ProgressPresenter({ProgressModel? model}) : _model = model ?? ProgressModel();
+  ProgressPresenter({ProgressModel? model, FriendRepository? friendRepository})
+    : _model = model ?? ProgressModel(),
+      _friendRepository = friendRepository ?? FriendRepository();
 
   final ProgressModel _model;
+  final FriendRepository _friendRepository;
+
+  String? get currentUid => FirebaseAuth.instance.currentUser?.uid;
 
   Stream<ProgressChartData> watchChart() =>
       _model.watchWeeklyVolume().map(ProgressChartData.fromWeeklyVolumes);
+
+  Stream<List<FriendUser>> watchFriends() {
+    final uid = currentUid;
+    if (uid == null) return Stream.value(const []);
+    return _friendRepository
+        .watchFriendIds(uid)
+        .asyncMap(_friendRepository.getUsers);
+  }
+
+  String buildShareSummary(ProgressChartData chart) {
+    if (!chart.hasWorkouts) {
+      return 'I haven\'t logged any workouts in the last five weeks yet.';
+    }
+
+    final weeklyVolumes = [
+      for (var index = 0; index < chart.weekLabels.length; index++)
+        '${chart.weekLabels[index]}: ${_formatVolume(chart.weeklyVolumes[index])} lbs',
+    ];
+    return 'My workout volume over the last five weeks:\n'
+        '${weeklyVolumes.join('\n')}';
+  }
+
+  Future<String?> shareWithFriends(
+    ProgressChartData chart,
+    Iterable<String> recipientUids,
+  ) async {
+    final uid = currentUid;
+    if (uid == null) return 'Please sign in to share your progress.';
+
+    final recipients = recipientUids.toSet();
+    if (recipients.isEmpty) return 'Select at least one friend.';
+    if (recipients.contains(uid)) {
+      return 'You cannot share progress with yourself.';
+    }
+
+    try {
+      final friendIds = await _friendRepository.watchFriendIds(uid).first;
+      if (!friendIds.containsAll(recipients)) {
+        return 'You can only share with your current friends.';
+      }
+
+      final sender = await _friendRepository.getUsers([uid]);
+      if (sender.isEmpty) return 'Set up your profile before sharing.';
+
+      await _model.shareWithFriends(
+        senderUid: uid,
+        senderName: sender.first.displayName,
+        recipientUids: recipients,
+        summary: buildShareSummary(chart),
+      );
+      return null;
+    } on FirebaseException catch (error) {
+      return error.message ?? 'Could not share progress. Try again.';
+    }
+  }
+
+  String _formatVolume(double volume) => volume == volume.roundToDouble()
+      ? volume.toInt().toString()
+      : volume.toStringAsFixed(1);
 }

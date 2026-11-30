@@ -1,12 +1,19 @@
+import 'dart:ui' as ui;
+
 import 'package:draw_graph/draw_graph.dart';
 import 'package:draw_graph/models/feature.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:share_plus/share_plus.dart';
 
+import '../models/friend_model.dart';
 import '../presenters/progress_presenter.dart';
 
 enum _ProgressGraphType { line, area }
 
 enum _ProgressCustomization { type, color, axes, legendName }
+
+enum _ProgressShareAction { screenshot, friends }
 
 class ProgressScreen extends StatefulWidget {
   const ProgressScreen({super.key});
@@ -23,6 +30,173 @@ class ProgressScreenState extends State<ProgressScreen> {
   String _xAxisName = 'Weeks';
   String _yAxisName = 'Volume (lbs)';
   String _legendName = 'Progress';
+  final GlobalKey _chartScreenshotKey = GlobalKey();
+
+  Future<void> _showShareOptions(ProgressChartData chart) async {
+    final action = await showDialog<_ProgressShareAction>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Share your progress'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.image_outlined),
+              title: const Text('Screenshot graph'),
+              onTap: () =>
+                  Navigator.pop(context, _ProgressShareAction.screenshot),
+            ),
+            ListTile(
+              leading: const Icon(Icons.people_outline),
+              title: const Text('Share to friends'),
+              onTap: () => Navigator.pop(context, _ProgressShareAction.friends),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+
+    if (action == _ProgressShareAction.screenshot) {
+      await _shareGraphScreenshot();
+    } else {
+      await _shareProgressToFriends(chart);
+    }
+  }
+
+  Future<void> _shareGraphScreenshot() async {
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      final renderObject = _chartScreenshotKey.currentContext
+          ?.findRenderObject();
+      if (renderObject is! RenderRepaintBoundary) {
+        throw StateError('The progress graph is not ready to capture.');
+      }
+
+      final image = await renderObject.toImage(pixelRatio: 3);
+      try {
+        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+        if (bytes == null) {
+          throw StateError('Could not encode the progress graph.');
+        }
+        await SharePlus.instance.share(
+          ShareParams(
+            files: [
+              XFile.fromData(bytes.buffer.asUint8List(), mimeType: 'image/png'),
+            ],
+            fileNameOverrides: const ['progress_graph.png'],
+            subject: 'My workout progress',
+          ),
+        );
+      } finally {
+        image.dispose();
+      }
+    } catch (error, stackTrace) {
+      debugPrint('ProgressScreen: failed to share graph screenshot: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      _showShareError('Could not share the graph screenshot.');
+    }
+  }
+
+  Future<void> _shareProgressToFriends(ProgressChartData chart) async {
+    final selectedUids = await _selectFriendsToShareWith();
+    if (!mounted || selectedUids == null) return;
+
+    final error = await _presenter.shareWithFriends(chart, selectedUids);
+    if (!mounted) return;
+    final message =
+        error ??
+        'Progress shared with ${selectedUids.length} '
+            '${selectedUids.length == 1 ? 'friend' : 'friends'}.';
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<Set<String>?> _selectFriendsToShareWith() {
+    final friends = _presenter.watchFriends();
+    final selectedUids = <String>{};
+
+    return showDialog<Set<String>>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Share with friends'),
+          content: SizedBox(
+            width: 360,
+            height: 320,
+            child: StreamBuilder<List<FriendUser>>(
+              stream: friends,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return const Center(child: Text('Could not load friends.'));
+                }
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final friendList = snapshot.data!;
+                if (friendList.isEmpty) {
+                  return const Center(
+                    child: Text(
+                      'Add friends to share your progress with them.',
+                    ),
+                  );
+                }
+
+                return ListView(
+                  children: [
+                    for (final friend in friendList)
+                      CheckboxListTile(
+                        value: selectedUids.contains(friend.uid),
+                        secondary: CircleAvatar(
+                          backgroundImage: friend.photo == null
+                              ? null
+                              : MemoryImage(friend.photo!),
+                          child: friend.photo == null
+                              ? Text(
+                                  friend.displayName.isEmpty
+                                      ? '?'
+                                      : friend.displayName[0].toUpperCase(),
+                                )
+                              : null,
+                        ),
+                        title: Text(friend.displayName),
+                        onChanged: (selected) {
+                          setDialogState(() {
+                            if (selected == true) {
+                              selectedUids.add(friend.uid);
+                            } else {
+                              selectedUids.remove(friend.uid);
+                            }
+                          });
+                        },
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: selectedUids.isEmpty
+                  ? null
+                  : () => Navigator.pop(context, Set<String>.of(selectedUids)),
+              child: const Text('Share'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showShareError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
 
   Future<void> _promptGraphAnalysis(ProgressChartData chart) async {
     final shouldAnalyze = await showDialog<bool>(
@@ -313,73 +487,90 @@ class ProgressScreenState extends State<ProgressScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Padding(
-                  padding: const EdgeInsets.only(left: 8, right: 10),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: 42,
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 140),
-                          child: RotatedBox(
-                            quarterTurns: 3,
-                            child: Text(
-                              _yAxisName,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
+                RepaintBoundary(
+                  key: _chartScreenshotKey,
+                  child: Container(
+                    color: Theme.of(context).scaffoldBackgroundColor,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(left: 8, right: 10),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SizedBox(
+                                width: 42,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(top: 140),
+                                  child: RotatedBox(
+                                    quarterTurns: 3,
+                                    child: Text(
+                                      _yAxisName,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
+                              Expanded(
+                                child: LineGraph(
+                                  features: [feature],
+                                  size: Size(
+                                    MediaQuery.sizeOf(context).width - 80,
+                                    300,
+                                  ),
+                                  labelX: chart.weekLabels,
+                                  labelY: chart.volumeLabels,
+                                  graphOpacity:
+                                      _graphType == _ProgressGraphType.area
+                                      ? 0.3
+                                      : 0,
+                                  showDescription: false,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          _xAxisName,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                        if (!chart.hasWorkouts)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 8),
+                            child: Text(
+                              'No workout data for the last 5 weeks.',
                             ),
                           ),
+                        const SizedBox(height: 12),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              width: 14,
+                              height: 14,
+                              decoration: BoxDecoration(
+                                color: feature.color,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              feature.title,
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          ],
                         ),
-                      ),
-                      Expanded(
-                        child: LineGraph(
-                          features: [feature],
-                          size: Size(
-                            MediaQuery.sizeOf(context).width - 80,
-                            300,
-                          ),
-                          labelX: chart.weekLabels,
-                          labelY: chart.volumeLabels,
-                          graphOpacity: _graphType == _ProgressGraphType.area
-                              ? 0.3
-                              : 0,
-                          showDescription: false,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  _xAxisName,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                  ),
-                ),
-                if (!chart.hasWorkouts)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 8),
-                    child: Text('No workout data for the last 5 weeks.'),
-                  ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      width: 14,
-                      height: 14,
-                      decoration: BoxDecoration(
-                        color: feature.color,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    Text(feature.title, style: const TextStyle(fontSize: 13)),
-                  ],
+                  ),
                 ),
                 const SizedBox(height: 8),
                 const SizedBox(height: 18),
@@ -397,7 +588,7 @@ class ProgressScreenState extends State<ProgressScreen> {
                     ),
                     const SizedBox(width: 12),
                     ElevatedButton(
-                      onPressed: () {},
+                      onPressed: () => _showShareOptions(chart),
                       child: const Text('Share'),
                     ),
                   ],

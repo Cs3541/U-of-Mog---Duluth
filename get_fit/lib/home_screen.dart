@@ -100,10 +100,12 @@ class _HomeScreenState extends State<HomeScreen> {
                         itemCount: events.length,
                         itemBuilder: (context, index) {
                           final event = events[index];
-                          final localizations =
-                              MaterialLocalizations.of(context);
-                          final date =
-                              localizations.formatMediumDate(event.date);
+                          final localizations = MaterialLocalizations.of(
+                            context,
+                          );
+                          final date = localizations.formatMediumDate(
+                            event.date,
+                          );
                           final time = localizations.formatTimeOfDay(
                             TimeOfDay.fromDateTime(event.date),
                           );
@@ -265,14 +267,16 @@ class _HomeScreenState extends State<HomeScreen> {
               _buildNotice(
                 icon: Icons.trending_up,
                 color: Colors.green,
-                text: 'Almost there! Only $expLeft EXP until level '
+                text:
+                    'Almost there! Only $expLeft EXP until level '
                     '${status.level + 1}.',
               ),
             if (status.streakDays > 0)
               _buildNotice(
                 icon: Icons.local_fire_department,
                 color: Colors.orange,
-                text: 'You are on a ${status.streakDays}-day workout streak. '
+                text:
+                    'You are on a ${status.streakDays}-day workout streak. '
                     'Keep it going!',
               ),
             Card(
@@ -303,7 +307,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    LinearProgressIndicator(value: status.progress, minHeight: 8),
+                    LinearProgressIndicator(
+                      value: status.progress,
+                      minHeight: 8,
+                    ),
                     const SizedBox(height: 6),
                     Text(
                       '${status.expIntoLevel} / ${status.expToNextLevel} EXP '
@@ -370,7 +377,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 24),
                 child: Text(
-                  'Nothing new yet. Finish a workout to earn EXP and badges.',
+                  'Nothing new yet. Finish a workout or share progress with friends.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Colors.grey),
                 ),
@@ -388,6 +395,7 @@ class _HomeScreenState extends State<HomeScreen> {
       FeedType.exp => (Icons.bolt, Colors.blue),
       FeedType.levelUp => (Icons.trending_up, Colors.green),
       FeedType.badge => (Icons.emoji_events, Colors.amber),
+      FeedType.progressShare => (Icons.share, Colors.purple),
     };
 
     return Dismissible(
