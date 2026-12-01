@@ -50,12 +50,11 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
   }
 
   Future<void> _addWorkout() async {
-    final details =
-        await showDialog<({String name, String muscleGroup, String muscle})>(
-          context: context,
-          builder: (_) =>
-              _AddWorkoutDialog(musclesByGroup: _presenter.musclesByGroup),
-        );
+    final details = await showDialog<({String name, String muscleGroup})>(
+      context: context,
+      builder: (_) =>
+          _AddWorkoutDialog(musclesByGroup: _presenter.musclesByGroup),
+    );
 
     if (details == null || !mounted) return;
 
@@ -63,7 +62,6 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
       await _presenter.addWorkout(
         workoutName: details.name,
         muscleGroup: details.muscleGroup,
-        muscle: details.muscle,
       );
       if (!mounted) return;
       setState(() {
@@ -347,7 +345,6 @@ class _AddWorkoutDialogState extends State<_AddWorkoutDialog> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   String? _selectedGroup;
-  String? _selectedMuscle;
 
   @override
   void dispose() {
@@ -381,24 +378,7 @@ class _AddWorkoutDialogState extends State<_AddWorkoutDialog> {
             ],
             validator: (value) =>
                 value == null ? 'Select a muscle group' : null,
-            onChanged: (group) => setState(() {
-              _selectedGroup = group;
-              _selectedMuscle = null;
-            }),
-          ),
-          DropdownButtonFormField<String>(
-            key: ValueKey(_selectedGroup),
-            initialValue: _selectedMuscle,
-            decoration: const InputDecoration(labelText: 'Muscle'),
-            items: [
-              for (final muscle
-                  in widget.musclesByGroup[_selectedGroup] ?? const <String>[])
-                DropdownMenuItem(value: muscle, child: Text(muscle)),
-            ],
-            validator: (value) => value == null ? 'Select a muscle' : null,
-            onChanged: _selectedGroup == null
-                ? null
-                : (muscle) => setState(() => _selectedMuscle = muscle),
+            onChanged: (group) => setState(() => _selectedGroup = group),
           ),
         ],
       ),
@@ -414,7 +394,6 @@ class _AddWorkoutDialogState extends State<_AddWorkoutDialog> {
           Navigator.pop(context, (
             name: _nameController.text.trim(),
             muscleGroup: _selectedGroup!,
-            muscle: _selectedMuscle!,
           ));
         },
         child: const Text('Save'),

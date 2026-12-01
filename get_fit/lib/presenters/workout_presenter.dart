@@ -15,21 +15,19 @@ class WorkoutPresenter {
   Future<void> addWorkout({
     required String workoutName,
     required String muscleGroup,
-    required String muscle,
   }) async {
     final trimmedName = workoutName.trim();
     if (trimmedName.isEmpty || trimmedName.length > 100) {
       throw ArgumentError('Workout name must be between 1 and 100 characters.');
     }
-    if (!Workout.musclesByGroup.containsKey(muscleGroup) ||
-        !Workout.musclesByGroup[muscleGroup]!.contains(muscle)) {
-      throw ArgumentError('Select a valid muscle group and muscle.');
+    if (!Workout.musclesByGroup.containsKey(muscleGroup)) {
+      throw ArgumentError('Select a valid muscle group.');
     }
 
     final workout = Workout(
       workoutName: trimmedName,
       muscleGroup: muscleGroup,
-      muscle: muscle,
+      muscle: null,
     );
     final id = await Workout.addWorkout(workout);
     _workouts.add(
