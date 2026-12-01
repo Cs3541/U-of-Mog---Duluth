@@ -126,7 +126,6 @@ class _RoutineScreenState extends State<RoutineScreen> {
         builder: (_) => WorkoutLoggingScreen(
           workoutName: assignment.workoutName,
           muscleGroup: workout?.muscleGroup,
-          muscle: workout?.muscle,
         ),
       ),
     );
