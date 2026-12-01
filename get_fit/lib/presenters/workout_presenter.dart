@@ -27,7 +27,6 @@ class WorkoutPresenter {
     final workout = Workout(
       workoutName: trimmedName,
       muscleGroup: muscleGroup,
-      muscle: null,
     );
     final id = await Workout.addWorkout(workout);
     _workouts.add(
@@ -35,7 +34,6 @@ class WorkoutPresenter {
         id: id,
         workoutName: workout.workoutName,
         muscleGroup: workout.muscleGroup,
-        muscle: workout.muscle,
       ),
     );
   }

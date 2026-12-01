@@ -88,7 +88,6 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
         builder: (_) => WorkoutLoggingScreen(
           workoutName: workout.workoutName,
           muscleGroup: workout.muscleGroup,
-          muscle: workout.muscle,
         ),
       ),
     );
@@ -292,7 +291,6 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
     final selected = _selectedWorkout?.id == workout.id;
     final details = [
       workout.muscleGroup,
-      workout.muscle,
     ].whereType<String>().where((value) => value.isNotEmpty).join(' • ');
 
     return Card(
