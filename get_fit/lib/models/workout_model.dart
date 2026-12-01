@@ -14,14 +14,12 @@ class Workout {
 
   final String? id;
   final String? workoutName;
-  final String? muscleGroup; //drop down menu for muscle group selection
-  final String? muscle; //drop down menu for muscle selection
+  final String? muscleGroup; 
 
   Workout({
     this.id,
     required this.workoutName,
     required this.muscleGroup,
-    required this.muscle,
   });
 
   static CollectionReference<Map<String, dynamic>> get _col =>
@@ -44,7 +42,6 @@ class Workout {
         id: doc.id,
         workoutName: data['workoutName'] as String?,
         muscleGroup: data['muscleGroup'] as String?,
-        muscle: data['muscle'] as String?,
       );
     }).toList();
   }
@@ -56,7 +53,6 @@ class Workout {
     final docRef = await _col.add({
       'workoutName': workout.workoutName,
       'muscleGroup': workout.muscleGroup,
-      'muscle': workout.muscle,
     });
     return docRef.id;
   }
