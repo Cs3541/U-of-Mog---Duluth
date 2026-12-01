@@ -30,6 +30,7 @@ class FeedItem {
   factory FeedItem.fromDoc(QueryDocumentSnapshot<Map<String, dynamic>> doc) {
     final d = doc.data();
     final ts = d['occurredAt'] ?? d['achievedAt'];
+    final graphImage = d['graphImage'];
     return FeedItem(
       id: doc.id,
       type: FeedType.values.firstWhere(
@@ -39,8 +40,10 @@ class FeedItem {
       title: (d['title'] as String?) ?? '',
       subtitle: (d['subtitle'] as String?) ?? '',
       message: (d['message'] as String?) ?? '',
-      graphImage: d['graphImage'] is Uint8List
-          ? d['graphImage'] as Uint8List
+      graphImage: graphImage is Blob
+          ? graphImage.bytes
+          : graphImage is Uint8List
+          ? graphImage
           : null,
       achievedAt: ts is Timestamp ? ts.toDate() : null,
       timeUnknown: d['timeUnknown'] == true,
@@ -83,7 +86,7 @@ class FeedRules {
     'title': '$senderName shared workout progress',
     'subtitle': summary,
     'message': message,
-    'graphImage': graphImage,
+    'graphImage': Blob(graphImage),
     'achievedAt': FieldValue.serverTimestamp(),
   };
 

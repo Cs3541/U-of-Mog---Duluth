@@ -511,9 +511,7 @@ class ProgressScreenState extends State<ProgressScreen> {
           final feature = Feature(
             title: _legendName,
             color: _chartColor,
-            data: chart.volumeLabels
-                .map((label) => double.tryParse(label) ?? 0)
-                .toList(),
+            data: chart.values.toList(),
           );
 
           return Center(
