@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 enum FeedType { exp, levelUp, badge, progressShare }
@@ -7,6 +9,8 @@ class FeedItem {
   final FeedType type;
   final String title;
   final String subtitle;
+  final String message;
+  final Uint8List? graphImage;
 
   final DateTime? achievedAt;
 
@@ -17,6 +21,8 @@ class FeedItem {
     required this.type,
     required this.title,
     required this.subtitle,
+    this.message = '',
+    this.graphImage,
     this.achievedAt,
     this.timeUnknown = false,
   });
@@ -32,6 +38,10 @@ class FeedItem {
       ),
       title: (d['title'] as String?) ?? '',
       subtitle: (d['subtitle'] as String?) ?? '',
+      message: (d['message'] as String?) ?? '',
+      graphImage: d['graphImage'] is Uint8List
+          ? d['graphImage'] as Uint8List
+          : null,
       achievedAt: ts is Timestamp ? ts.toDate() : null,
       timeUnknown: d['timeUnknown'] == true,
     );
@@ -64,12 +74,16 @@ class FeedRules {
     required String senderUid,
     required String senderName,
     required String summary,
+    required String message,
+    required Uint8List graphImage,
   }) => {
     'type': FeedType.progressShare.name,
     'senderUid': senderUid,
     'senderName': senderName,
     'title': '$senderName shared workout progress',
     'subtitle': summary,
+    'message': message,
+    'graphImage': graphImage,
     'achievedAt': FieldValue.serverTimestamp(),
   };
 

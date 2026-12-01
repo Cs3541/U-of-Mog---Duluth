@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/friend_model.dart';
@@ -144,8 +146,10 @@ class ProgressPresenter {
 
   Future<String?> shareWithFriends(
     ProgressChartData chart,
-    Iterable<String> recipientUids,
-  ) async {
+    Iterable<String> recipientUids, {
+    required String message,
+    required Uint8List graphImage,
+  }) async {
     final uid = currentUid;
     if (uid == null) return 'Please sign in to share your progress.';
 
@@ -153,6 +157,9 @@ class ProgressPresenter {
     if (recipients.isEmpty) return 'Select at least one friend.';
     if (recipients.contains(uid)) {
       return 'You cannot share progress with yourself.';
+    }
+    if (graphImage.isEmpty || graphImage.length > 700 * 1024) {
+      return 'Could not share the graph image. Please try again.';
     }
 
     try {
@@ -169,6 +176,8 @@ class ProgressPresenter {
         senderName: sender.first.displayName,
         recipientUids: recipients,
         summary: buildShareSummary(chart),
+        message: message.trim(),
+        graphImage: graphImage,
       );
       return null;
     } on FirebaseException catch (error) {

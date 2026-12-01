@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -19,6 +21,8 @@ class ProgressModel {
     required String senderName,
     required Iterable<String> recipientUids,
     required String summary,
+    required String message,
+    required Uint8List graphImage,
   }) async {
     final recipients = recipientUids.toSet()..remove(senderUid);
     if (recipients.isEmpty) {
@@ -42,6 +46,8 @@ class ProgressModel {
             senderUid: senderUid,
             senderName: senderName,
             summary: summary,
+            message: message,
+            graphImage: graphImage,
           ),
         );
       }

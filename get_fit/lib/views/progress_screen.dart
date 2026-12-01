@@ -1,4 +1,5 @@
 import 'dart:ui' as ui;
+import 'dart:typed_data';
 
 import 'package:draw_graph/draw_graph.dart';
 import 'package:draw_graph/models/feature.dart';
@@ -66,31 +67,14 @@ class ProgressScreenState extends State<ProgressScreen> {
 
   Future<void> _shareGraphScreenshot() async {
     try {
-      await WidgetsBinding.instance.endOfFrame;
-      final renderObject = _chartScreenshotKey.currentContext
-          ?.findRenderObject();
-      if (renderObject is! RenderRepaintBoundary) {
-        throw StateError('The progress graph is not ready to capture.');
-      }
-
-      final image = await renderObject.toImage(pixelRatio: 3);
-      try {
-        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-        if (bytes == null) {
-          throw StateError('Could not encode the progress graph.');
-        }
-        await SharePlus.instance.share(
-          ShareParams(
-            files: [
-              XFile.fromData(bytes.buffer.asUint8List(), mimeType: 'image/png'),
-            ],
-            fileNameOverrides: const ['progress_graph.png'],
-            subject: 'My workout progress',
-          ),
-        );
-      } finally {
-        image.dispose();
-      }
+      final bytes = await _captureGraphScreenshot();
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile.fromData(bytes, mimeType: 'image/png')],
+          fileNameOverrides: const ['progress_graph.png'],
+          subject: 'My workout progress',
+        ),
+      );
     } catch (error, stackTrace) {
       debugPrint('ProgressScreen: failed to share graph screenshot: $error');
       debugPrintStack(stackTrace: stackTrace);
@@ -98,11 +82,49 @@ class ProgressScreenState extends State<ProgressScreen> {
     }
   }
 
+  Future<Uint8List> _captureGraphScreenshot() async {
+    await WidgetsBinding.instance.endOfFrame;
+    final renderObject = _chartScreenshotKey.currentContext?.findRenderObject();
+    if (renderObject is! RenderRepaintBoundary) {
+      throw StateError('The progress graph is not ready to capture.');
+    }
+
+    final image = await renderObject.toImage(pixelRatio: 3);
+    try {
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (bytes == null) {
+        throw StateError('Could not encode the progress graph.');
+      }
+      return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
+    } finally {
+      image.dispose();
+    }
+  }
+
   Future<void> _shareProgressToFriends(ProgressChartData chart) async {
     final selectedUids = await _selectFriendsToShareWith();
     if (!mounted || selectedUids == null) return;
 
-    final error = await _presenter.shareWithFriends(chart, selectedUids);
+    late final Uint8List graphImage;
+    try {
+      graphImage = await _captureGraphScreenshot();
+    } catch (error, stackTrace) {
+      debugPrint('ProgressScreen: failed to capture graph preview: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      _showShareError('Could not prepare the graph preview.');
+      return;
+    }
+    if (!mounted) return;
+
+    final note = await _composeProgressMessage(selectedUids, graphImage);
+    if (!mounted || note == null) return;
+
+    final error = await _presenter.shareWithFriends(
+      chart,
+      selectedUids,
+      message: note,
+      graphImage: graphImage,
+    );
     if (!mounted) return;
     final message =
         error ??
@@ -111,6 +133,17 @@ class ProgressScreenState extends State<ProgressScreen> {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
   }
+
+  Future<String?> _composeProgressMessage(
+    Set<String> selectedUids,
+    Uint8List graphImage,
+  ) => showDialog<String>(
+    context: context,
+    builder: (_) => _ProgressMessageDialog(
+      selectedFriendCount: selectedUids.length,
+      graphImage: graphImage,
+    ),
+  );
 
   Future<Set<String>?> _selectFriendsToShareWith() {
     final friends = _presenter.watchFriends();
@@ -600,4 +633,79 @@ class ProgressScreenState extends State<ProgressScreen> {
       ),
     );
   }
+}
+
+class _ProgressMessageDialog extends StatefulWidget {
+  const _ProgressMessageDialog({
+    required this.selectedFriendCount,
+    required this.graphImage,
+  });
+
+  final int selectedFriendCount;
+  final Uint8List graphImage;
+
+  @override
+  State<_ProgressMessageDialog> createState() => _ProgressMessageDialogState();
+}
+
+class _ProgressMessageDialogState extends State<_ProgressMessageDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Add a message'),
+    content: SizedBox(
+      width: 360,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Sharing with ${widget.selectedFriendCount} '
+              '${widget.selectedFriendCount == 1 ? 'friend' : 'friends'}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.memory(
+                widget.graphImage,
+                height: 180,
+                fit: BoxFit.contain,
+                semanticLabel: 'Preview of your workout progress graph',
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _controller,
+              maxLines: 3,
+              maxLength: 500,
+              decoration: const InputDecoration(
+                labelText: 'Message',
+                hintText: 'Add a note about your progress',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, _controller.text.trim()),
+        child: const Text('Share'),
+      ),
+    ],
+  );
 }

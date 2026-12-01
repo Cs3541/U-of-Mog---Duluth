@@ -411,6 +411,25 @@ class _HomeScreenState extends State<HomeScreen> {
           subtitle: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (item.message.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(item.message),
+                ),
+              if (item.graphImage != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.memory(
+                      item.graphImage!,
+                      height: 160,
+                      width: 240,
+                      fit: BoxFit.contain,
+                      alignment: Alignment.centerLeft,
+                    ),
+                  ),
+                ),
               if (item.subtitle.isNotEmpty) Text(item.subtitle),
               if (!item.timeUnknown)
                 Text(
