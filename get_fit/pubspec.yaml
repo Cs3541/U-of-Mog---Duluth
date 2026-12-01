@@ -42,6 +42,7 @@ dependencies:
   cupertino_icons: ^2.0.0
   table_calendar: ^3.3.0
   shared_preferences: 2.5.3
+  live_activity_kit: ^1.1.1
 
 dev_dependencies:
   flutter_test:

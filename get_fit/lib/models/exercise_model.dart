@@ -161,6 +161,7 @@ class LoggingModel {
     String? routineName,
     String? existingWorkoutId,
     required DateTime startedAt,
+    int? durationSeconds,
     required List<ExerciseLog> exercises,
     required List<String> muscleGroups,
   }) async {
@@ -170,6 +171,8 @@ class LoggingModel {
     if ((workoutName?.trim().length ?? 0) > 100 ||
         (routineName?.trim().isEmpty ?? false) ||
         (routineName?.trim().length ?? 0) > 100 ||
+        (durationSeconds != null &&
+            (durationSeconds < 0 || durationSeconds > 8 * 60 * 60)) ||
         exercises.isEmpty ||
         exercises.length > maxWorkoutSets) {
       return 'Add 1–$maxWorkoutSets sets and use names under 100 characters.';
@@ -206,7 +209,9 @@ class LoggingModel {
       if (existingWorkoutId == null) {
         batch.set(workout, {
           'workoutName': name,
+          'startedAt': Timestamp.fromDate(startedAt),
           'completedAt': FieldValue.serverTimestamp(),
+          'durationSeconds': durationSeconds,
           'weightUnit': 'lb',
           'setCount': exercises.length,
           'muscleGroups': groups,
@@ -223,6 +228,7 @@ class LoggingModel {
           'setCount': exercises.length,
           'muscleGroups': groups,
           'exercises': FieldValue.delete(),
+          'durationSeconds': ?durationSeconds,
         });
       }
       for (var i = 0; i < exercises.length; i++) {

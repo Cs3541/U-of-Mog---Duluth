@@ -139,7 +139,11 @@ class LoggingPresenter {
     }
   }
 
-  Future<String?> save({String? workoutName, String? routineName}) async {
+  Future<String?> save({
+    String? workoutName,
+    String? routineName,
+    int? durationSeconds,
+  }) async {
     if (setCount == 0) return 'Add at least one exercise and complete a set.';
     if (setCount > LoggingModel.maxWorkoutSets) {
       return 'Use up to ${LoggingModel.maxWorkoutSets} sets per workout.';
@@ -157,6 +161,7 @@ class LoggingPresenter {
       routineName: routineName,
       existingWorkoutId: existingWorkoutId,
       startedAt: startedAt,
+      durationSeconds: durationSeconds,
       muscleGroups: muscleGroups.toList(),
       exercises: [
         for (final exercise in exercises)
@@ -168,21 +173,23 @@ class LoggingPresenter {
   Future<String?> deleteWorkout(String workoutId) =>
       _model.deleteWorkout(workoutId);
 
-  Future<void> saveDraft({String? workoutName}) async {
+  Future<void> saveDraft({
+    String? workoutName,
+    int restDurationMinutes = 2,
+    DateTime? restEndsAt,
+  }) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
     final preferences = await SharedPreferences.getInstance();
     final key = _draftKey(user.uid);
-    if (exercises.isEmpty) {
-      await preferences.remove(key);
-      return;
-    }
     await preferences.setString(
       key,
       jsonEncode({
         'startedAt': startedAt.toIso8601String(),
         'workoutName': workoutName ?? this.workoutName,
         'existingWorkoutId': existingWorkoutId,
+        'restDurationMinutes': restDurationMinutes,
+        'restEndsAt': restEndsAt?.toIso8601String(),
         'exercises': [
           for (final exercise in exercises)
             for (final set in exercise.sets)

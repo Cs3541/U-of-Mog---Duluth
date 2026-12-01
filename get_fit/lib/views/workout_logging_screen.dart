@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../models/exercise_model.dart';
 import '../presenters/exp_presenter.dart';
 import '../presenters/logging_presenter.dart';
+import '../presenters/rest_timer_display.dart';
 
 class WorkoutLoggingScreen extends StatefulWidget {
   const WorkoutLoggingScreen({
@@ -36,7 +37,8 @@ class WorkoutLoggingScreen extends StatefulWidget {
   State<WorkoutLoggingScreen> createState() => _WorkoutLoggingScreenState();
 }
 
-class _WorkoutLoggingScreenState extends State<WorkoutLoggingScreen> {
+class _WorkoutLoggingScreenState extends State<WorkoutLoggingScreen>
+    with WidgetsBindingObserver {
   late final _presenter =
       widget.presenter ??
       LoggingPresenter(
@@ -57,12 +59,81 @@ class _WorkoutLoggingScreenState extends State<WorkoutLoggingScreen> {
   bool _canLeave = false;
   bool _showingDiscard = false;
   bool _saveAsRoutine = false;
+  Timer? _timerTick;
+  DateTime? _restEndsAt;
+  int _restDurationMinutes = 2;
   String? _error;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _timerTick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+    if (_presenter.existingWorkoutId == null) {
+      unawaited(_restoreTimerAndDraft());
+    }
     if (_presenter.exercises.isNotEmpty) unawaited(_loadInitialExercises());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) setState(() {});
+  }
+
+  Future<void> _restoreRestTimer() async {
+    if (_presenter.existingWorkoutId != null) return;
+    final draft = await LoggingPresenter.loadDraft();
+    if (!mounted || draft == null) return;
+    final savedStart = DateTime.tryParse(draft['startedAt'] as String? ?? '');
+    if (savedStart == null || savedStart != _presenter.startedAt) return;
+    final savedMinutes = draft['restDurationMinutes'];
+    final savedEnd = DateTime.tryParse(draft['restEndsAt'] as String? ?? '');
+    setState(() {
+      if (savedMinutes is int) {
+        _restDurationMinutes = savedMinutes.clamp(1, 10);
+      }
+      _restEndsAt = savedEnd;
+    });
+    if (savedEnd != null) unawaited(RestTimerDisplay.showUntil(savedEnd));
+  }
+
+  Future<void> _restoreTimerAndDraft() async {
+    await _restoreRestTimer();
+    if (mounted) _persistDraft();
+  }
+
+  int get _elapsedSeconds {
+    final seconds = DateTime.now().difference(_presenter.startedAt).inSeconds;
+    return seconds.clamp(0, const Duration(hours: 8).inSeconds).toInt();
+  }
+
+  int get _remainingRestSeconds {
+    final endsAt = _restEndsAt;
+    if (endsAt == null) return _restDurationMinutes * 60;
+    return endsAt
+        .difference(DateTime.now())
+        .inSeconds
+        .clamp(0, 10 * 60)
+        .toInt();
+  }
+
+  String _formatDuration(int seconds) {
+    final hours = seconds ~/ 3600;
+    final minutes = (seconds % 3600) ~/ 60;
+    final remainingSeconds = seconds % 60;
+    String twoDigits(int value) => value.toString().padLeft(2, '0');
+    return hours > 0
+        ? '$hours:${twoDigits(minutes)}:${twoDigits(remainingSeconds)}'
+        : '${twoDigits(minutes)}:${twoDigits(remainingSeconds)}';
+  }
+
+  void _startRestTimer() {
+    final end = DateTime.now().add(Duration(minutes: _restDurationMinutes));
+    _restEndsAt = end;
+    _persistDraft();
+    unawaited(RestTimerDisplay.showUntil(end));
   }
 
   Future<void> _loadInitialExercises() async {
@@ -77,6 +148,8 @@ class _WorkoutLoggingScreenState extends State<WorkoutLoggingScreen> {
 
   @override
   void dispose() {
+    _timerTick?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _workoutNameController.dispose();
     _routineNameController.dispose();
     super.dispose();
@@ -106,12 +179,19 @@ class _WorkoutLoggingScreenState extends State<WorkoutLoggingScreen> {
     _showingDiscard = false;
     if (discard == true && mounted) {
       await LoggingPresenter.clearDraft();
+      await RestTimerDisplay.end();
       _close(false);
     }
   }
 
   void _persistDraft() {
-    unawaited(_presenter.saveDraft(workoutName: _workoutNameController.text));
+    unawaited(
+      _presenter.saveDraft(
+        workoutName: _workoutNameController.text,
+        restDurationMinutes: _restDurationMinutes,
+        restEndsAt: _restEndsAt,
+      ),
+    );
   }
 
   void _close(bool? saved) {
@@ -238,6 +318,9 @@ class _WorkoutLoggingScreenState extends State<WorkoutLoggingScreen> {
             routineName: _saveAsRoutine
                 ? _routineNameController.text.trim()
                 : null,
+            durationSeconds: _presenter.existingWorkoutId == null
+                ? _elapsedSeconds
+                : null,
           )
           .then((error) {
             if (error == null && _presenter.existingWorkoutId == null) {
@@ -250,6 +333,7 @@ class _WorkoutLoggingScreenState extends State<WorkoutLoggingScreen> {
       if (!mounted || _canLeave) return;
       if (error == null) {
         await LoggingPresenter.clearDraft();
+        await RestTimerDisplay.end();
         _close(true);
         return;
       }
@@ -288,6 +372,75 @@ class _WorkoutLoggingScreenState extends State<WorkoutLoggingScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            if (_presenter.existingWorkoutId == null) ...[
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.timer_outlined),
+                  title: const Text('Workout time'),
+                  trailing: Text(
+                    _formatDuration(_elapsedSeconds),
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+              ),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.hourglass_bottom),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _restEndsAt == null
+                                  ? 'Rest timer • next set'
+                                  : 'Rest time remaining',
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            Text(
+                              _formatDuration(_remainingRestSeconds),
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                          ],
+                        ),
+                      ),
+                      DropdownButton<int>(
+                        value: _restDurationMinutes,
+                        onChanged: (minutes) {
+                          if (minutes == null) return;
+                          final restIsRunning =
+                              _restEndsAt != null && _remainingRestSeconds > 0;
+                          final newEnd = restIsRunning
+                              ? DateTime.now().add(Duration(minutes: minutes))
+                              : _restEndsAt;
+                          setState(() {
+                            _restDurationMinutes = minutes;
+                            _restEndsAt = newEnd;
+                          });
+                          _persistDraft();
+                          if (restIsRunning && newEnd != null) {
+                            unawaited(RestTimerDisplay.showUntil(newEnd));
+                          }
+                        },
+                        items: [
+                          for (var minutes = 1; minutes <= 10; minutes++)
+                            DropdownMenuItem(
+                              value: minutes,
+                              child: Text('$minutes min'),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
             TextField(
               controller: _workoutNameController,
               maxLength: 100,
@@ -520,6 +673,9 @@ class _WorkoutLoggingScreenState extends State<WorkoutLoggingScreen> {
               }
               _error = null;
               set.completed = checked ?? false;
+              if (checked == true && _presenter.existingWorkoutId == null) {
+                _startRestTimer();
+              }
               _persistDraft();
             }),
           ),
