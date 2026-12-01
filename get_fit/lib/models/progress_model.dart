@@ -1,5 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+
+import 'feed_model.dart';
 
 class WeeklyVolume {
   const WeeklyVolume({required this.volume, required this.workoutCount});
@@ -10,6 +14,46 @@ class WeeklyVolume {
 
 class ProgressModel {
   static const weeksToShow = 5;
+  static const _shareBatchSize = 10;
+
+  Future<void> shareWithFriends({
+    required String senderUid,
+    required String senderName,
+    required Iterable<String> recipientUids,
+    required String summary,
+    required String message,
+    required Uint8List graphImage,
+  }) async {
+    final recipients = recipientUids.toSet()..remove(senderUid);
+    if (recipients.isEmpty) {
+      throw ArgumentError.value(recipientUids, 'recipientUids');
+    }
+
+    final recipientList = recipients.toList();
+    final db = FirebaseFirestore.instance;
+    for (
+      var start = 0;
+      start < recipientList.length;
+      start += _shareBatchSize
+    ) {
+      final batch = db.batch();
+      for (final recipientUid
+          in recipientList.skip(start).take(_shareBatchSize)) {
+        final item = FeedRules.feedFor(recipientUid).doc();
+        batch.set(
+          item,
+          FeedRules.progressShareEntry(
+            senderUid: senderUid,
+            senderName: senderName,
+            summary: summary,
+            message: message,
+            graphImage: graphImage,
+          ),
+        );
+      }
+      await batch.commit();
+    }
+  }
 
   Stream<List<WeeklyVolume>> watchWeeklyVolume() {
     final user = FirebaseAuth.instance.currentUser;
@@ -31,9 +75,7 @@ class ProgressModel {
         .where(
           'completedAt',
           isGreaterThanOrEqualTo: Timestamp.fromDate(firstWeek),
-          isLessThan: Timestamp.fromDate(
-            thisWeek.add(const Duration(days: 7)),
-          ),
+          isLessThan: Timestamp.fromDate(thisWeek.add(const Duration(days: 7))),
         )
         .orderBy('completedAt');
 
