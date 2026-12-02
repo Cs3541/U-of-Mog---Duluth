@@ -53,12 +53,12 @@ class Workout {
 
   /// Saves the workout and returns the new document's id.
   static Future<String> addWorkout(Workout workout) async {
-    _requireUser();
+    final uid = _requireUser();
 
     final docRef = await _col.add({
       'workoutName': workout.workoutName,
       'muscleGroup': workout.muscleGroup,
-      'userID': workout.userID,
+      'userID': uid,
     });
     return docRef.id;
   }
