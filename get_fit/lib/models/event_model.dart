@@ -46,6 +46,9 @@ class Event {
     this.location = '',
     this.description = '',
     this.attendingUids = const [],
+    this.ownerUid = '',
+    this.isPublic = true,
+    this.invitedUids = const [],
   });
 
   final String id;
@@ -55,6 +58,9 @@ class Event {
   final String location;
   final String description;
   final List<String> attendingUids;
+  final String ownerUid;
+  final bool isPublic;
+  final List<String> invitedUids;
 
   // Convert event into Firebase data
   Map<String, dynamic> toMap() => {
@@ -64,6 +70,9 @@ class Event {
         'location': location,
         'description': description,
         'attendingUids': attendingUids,
+        'ownerUid': ownerUid,
+        'isPublic': isPublic,
+        'invitedUids': invitedUids,
       };
 
   // Convert Firebase document into an Event
@@ -85,6 +94,11 @@ class Event {
       description: (d['description'] as String?) ?? '',
       attendingUids:
           (d['attendingUids'] as List<dynamic>?)?.whereType<String>().toList() ??
+          [],
+      ownerUid: (d['ownerUid'] as String?) ?? '',
+      isPublic: (d['isPublic'] as bool?) ?? true,
+      invitedUids:
+          (d['invitedUids'] as List<dynamic>?)?.whereType<String>().toList() ??
           [],
     );
   }

@@ -1,4 +1,5 @@
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../models/event_model.dart';
@@ -12,9 +13,11 @@ class EventsPresenter extends ChangeNotifier {
   EventsPresenter({EventRepository? repository})
       : _repository = repository ?? EventRepository();
 
+  String? get currentUid => FirebaseAuth.instance.currentUser?.uid;
+
   // Stream of events from Firebase
   late final Stream<List<Event>> _eventsStream =
-    _repository.watchEvents();
+      currentUid == null ? Stream.value(const []) : _repository.watchEvents(currentUid!);
 
 Stream<List<Event>> get eventsStream => _eventsStream;
 
@@ -53,7 +56,25 @@ Stream<List<Event>> get eventsStream => _eventsStream;
 
   // Add an event
   Future<void> addEvent(Event event) async {
-    await _repository.add(event);
+    final uid = currentUid;
+    if (uid == null) {
+      throw StateError('You need to be signed in to create an event.');
+    }
+
+    await _repository.add(
+      Event(
+        id: event.id,
+        title: event.title,
+        date: event.date,
+        category: event.category,
+        location: event.location,
+        description: event.description,
+        attendingUids: event.attendingUids,
+        ownerUid: uid,
+        isPublic: event.isPublic,
+        invitedUids: event.invitedUids,
+      ),
+    );
 
     selectedDay = event.date;
     focusedDay = event.date;

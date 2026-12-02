@@ -2,7 +2,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../models/friend_model.dart';
 import '../models/event_model.dart';
+import '../presenters/friend_presenter.dart';
 
 class AddEventSheet extends StatefulWidget {
   const AddEventSheet({
@@ -22,11 +24,16 @@ class _AddEventSheetState extends State<AddEventSheet> {
   final _title = TextEditingController();
   final _location = TextEditingController();
   final _description = TextEditingController();
+  final _friendsPresenter = FriendsPresenter();
+  late final Stream<List<FriendUser>> _friendsStream =
+      _friendsPresenter.watchFriends();
+  final Set<String> _invitedUids = {};
 
   late DateTime _date = widget.initialDate;
   TimeOfDay _time = TimeOfDay.now();
 
   EventCategory _category = EventCategory.run;
+  bool _isPublic = true;
 
   @override
   void dispose() {
@@ -80,6 +87,8 @@ class _AddEventSheetState extends State<AddEventSheet> {
         category: _category,
         location: _location.text.trim(),
         description: _description.text.trim(),
+        isPublic: _isPublic,
+        invitedUids: _isPublic ? const [] : _invitedUids.toList(),
       ),
     );
   }
@@ -125,6 +134,78 @@ class _AddEventSheetState extends State<AddEventSheet> {
               ),
 
               const SizedBox(height: 16),
+
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(_isPublic ? 'Public event' : 'Private event'),
+                subtitle: Text(
+                  _isPublic
+                      ? 'Anyone can see this event.'
+                      : 'Only you and invited friends can see this event.',
+                ),
+                value: _isPublic,
+                onChanged: (value) => setState(() {
+                  _isPublic = value;
+                  if (value) _invitedUids.clear();
+                }),
+              ),
+
+              if (!_isPublic) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Invite friends',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                StreamBuilder<List<FriendUser>>(
+                  stream: _friendsStream,
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      return const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Text('Could not load your friends.'),
+                      );
+                    }
+                    if (!snapshot.hasData) {
+                      return const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: Center(child: CircularProgressIndicator()),
+                      );
+                    }
+
+                    final friends = snapshot.data!;
+                    if (friends.isEmpty) {
+                      return const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Text('Add a friend before inviting them.'),
+                      );
+                    }
+
+                    return ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 180),
+                      child: ListView(
+                        shrinkWrap: true,
+                        children: [
+                          for (final friend in friends)
+                            CheckboxListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(friend.displayName),
+                              value: _invitedUids.contains(friend.uid),
+                              onChanged: (selected) => setState(() {
+                                if (selected == true) {
+                                  _invitedUids.add(friend.uid);
+                                } else {
+                                  _invitedUids.remove(friend.uid);
+                                }
+                              }),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ],
+
+              const SizedBox(height: 12),
 
               // Event title
               TextFormField(

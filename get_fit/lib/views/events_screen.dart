@@ -1,4 +1,5 @@
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:table_calendar/table_calendar.dart';
@@ -121,6 +122,9 @@ class _EventsViewState extends State<_EventsView> {
       isScrollControlled: true,
       builder: (ctx) {
         final text = Theme.of(ctx).textTheme;
+        final canDelete =
+            event.ownerUid.isNotEmpty &&
+            event.ownerUid == FirebaseAuth.instance.currentUser?.uid;
 
         return Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
@@ -131,6 +135,14 @@ class _EventsViewState extends State<_EventsView> {
               Chip(
                 avatar: Icon(event.category.icon, size: 18),
                 label: Text(event.category.label),
+              ),
+
+              Chip(
+                avatar: Icon(
+                  event.isPublic ? Icons.public : Icons.lock_outline,
+                  size: 18,
+                ),
+                label: Text(event.isPublic ? 'Public' : 'Private'),
               ),
 
               const SizedBox(height: 8),
@@ -166,19 +178,20 @@ class _EventsViewState extends State<_EventsView> {
                 ),
               ],
 
-              const SizedBox(height: 20),
-
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.of(ctx).pop();
-                    _delete(event);
-                  },
-                  icon: const Icon(Icons.delete_outline),
-                  label: const Text('Delete event'),
+              if (canDelete) ...[
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      _delete(event);
+                    },
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('Delete event'),
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         );
@@ -628,9 +641,11 @@ class _EventTile extends StatelessWidget {
               ),
 
               Icon(
-                Icons.chevron_right,
+                event.isPublic ? Icons.public : Icons.lock_outline,
+                size: 18,
                 color: scheme.outline,
               ),
+              Icon(Icons.chevron_right, color: scheme.outline),
             ],
           ),
         ),

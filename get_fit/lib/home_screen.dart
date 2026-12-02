@@ -35,11 +35,13 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _eventStream = _eventRepository.watchEvents();
     _uid = _presenter.currentUid;
     if (_uid != null) {
+      _eventStream = _eventRepository.watchEvents(_uid!);
       _expStream = _presenter.watchExp(_uid!);
       _feedStream = _presenter.watchFeed(_uid!);
+    } else {
+      _eventStream = Stream.value(const []);
     }
   }
 

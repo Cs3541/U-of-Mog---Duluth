@@ -8,13 +8,21 @@ class EventRepository {
   final CollectionReference<Map<String, dynamic>> _col =
       FirebaseFirestore.instance.collection('events');
 
-  // Retrieve events in real time, ordered by date
-  Stream<List<Event>> watchEvents() {
+  // Only request events the signed-in user is allowed to see.
+  Stream<List<Event>> watchEvents(String uid) {
     return _col
-        .orderBy('date')
+        .where(
+          Filter.or(
+            Filter('isPublic', isEqualTo: true),
+            Filter('ownerUid', isEqualTo: uid),
+            Filter('invitedUids', arrayContains: uid),
+          ),
+        )
         .snapshots()
         .map((snapshot) {
-      return snapshot.docs.map(Event.fromDoc).toList();
+      final events = snapshot.docs.map(Event.fromDoc).toList()
+        ..sort((a, b) => a.date.compareTo(b.date));
+      return events;
     });
   }
 
