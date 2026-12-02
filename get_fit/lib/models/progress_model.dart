@@ -55,7 +55,7 @@ class ProgressModel {
     }
   }
 
-  Stream<List<WeeklyVolume>> watchWeeklyVolume() {
+  Stream<List<WeeklyVolume>> watchWeeklyVolume({DateTime? today}) {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
       return Stream<List<WeeklyVolume>>.error(
@@ -63,8 +63,7 @@ class ProgressModel {
       );
     }
 
-    final now = DateTime.now();
-    final thisWeek = _weekStart(now);
+    final thisWeek = _weekStart(today ?? DateTime.now());
     final firstWeek = thisWeek.subtract(
       const Duration(days: 7 * (weeksToShow - 1)),
     );

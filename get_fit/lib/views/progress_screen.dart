@@ -320,19 +320,20 @@ class ProgressScreenState extends State<ProgressScreen> {
   }
 
   Future<void> _selectLegendName() async {
-    final controller = TextEditingController(text: _legendName);
     final formKey = GlobalKey<FormState>();
-    final selectedName = await showDialog<String>(
+    var selectedName = _legendName;
+    final result = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Change legend name'),
         content: Form(
           key: formKey,
           child: TextFormField(
-            controller: controller,
+            initialValue: _legendName,
             decoration: const InputDecoration(labelText: 'Legend name'),
             maxLength: 30,
             validator: _validateLegendLabel,
+            onSaved: (value) => selectedName = value!.trim(),
           ),
         ),
         actions: [
@@ -343,23 +344,23 @@ class ProgressScreenState extends State<ProgressScreen> {
           FilledButton(
             onPressed: () {
               if (!(formKey.currentState?.validate() ?? false)) return;
-              Navigator.pop(context, controller.text.trim());
+              formKey.currentState!.save();
+              Navigator.pop(context, selectedName);
             },
             child: const Text('Save'),
           ),
         ],
       ),
     );
-    controller.dispose();
 
-    if (!mounted || selectedName == null) return;
-    setState(() => _legendName = selectedName);
+    if (!mounted || result == null) return;
+    setState(() => _legendName = result);
   }
 
   Future<void> _selectAxisNames() async {
-    final xAxisController = TextEditingController(text: _xAxisName);
-    final yAxisController = TextEditingController(text: _yAxisName);
     final formKey = GlobalKey<FormState>();
+    var selectedXAxisName = _xAxisName;
+    var selectedYAxisName = _yAxisName;
     final selectedNames = await showDialog<(String, String)>(
       context: context,
       builder: (context) => AlertDialog(
@@ -370,16 +371,18 @@ class ProgressScreenState extends State<ProgressScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               TextFormField(
-                controller: xAxisController,
+                initialValue: _xAxisName,
                 decoration: const InputDecoration(labelText: 'Horizontal axis'),
                 maxLength: 30,
                 validator: _validateLabel,
+                onSaved: (value) => selectedXAxisName = value!.trim(),
               ),
               TextFormField(
-                controller: yAxisController,
+                initialValue: _yAxisName,
                 decoration: const InputDecoration(labelText: 'Vertical axis'),
                 maxLength: 30,
                 validator: _validateLabel,
+                onSaved: (value) => selectedYAxisName = value!.trim(),
               ),
             ],
           ),
@@ -392,18 +395,14 @@ class ProgressScreenState extends State<ProgressScreen> {
           FilledButton(
             onPressed: () {
               if (!(formKey.currentState?.validate() ?? false)) return;
-              Navigator.pop(context, (
-                xAxisController.text.trim(),
-                yAxisController.text.trim(),
-              ));
+              formKey.currentState!.save();
+              Navigator.pop(context, (selectedXAxisName, selectedYAxisName));
             },
             child: const Text('Save'),
           ),
         ],
       ),
     );
-    xAxisController.dispose();
-    yAxisController.dispose();
 
     if (!mounted || selectedNames == null) return;
     setState(() {

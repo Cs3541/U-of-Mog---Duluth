@@ -120,8 +120,14 @@ class ProgressPresenter {
 
   String? get currentUid => FirebaseAuth.instance.currentUser?.uid;
 
-  Stream<ProgressChartData> watchChart() =>
-      _model.watchWeeklyVolume().map(ProgressChartData.fromWeeklyVolumes);
+  Stream<ProgressChartData> watchChart() {
+    final today = DateTime.now();
+    return _model
+        .watchWeeklyVolume(today: today)
+        .map(
+          (weeks) => ProgressChartData.fromWeeklyVolumes(weeks, today: today),
+        );
+  }
 
   Stream<List<FriendUser>> watchFriends() {
     final uid = currentUid;
