@@ -45,6 +45,7 @@ class Routine {
   final String? routineName;
   final String? description;
   final String? daysWorked;
+  final String? userID;
   final List<RoutineWorkout> workouts;
 
   Routine({
@@ -52,22 +53,25 @@ class Routine {
     required this.routineName,
     this.description,
     this.daysWorked,
+    this.userID,
     List<RoutineWorkout> workouts = const [],
   }) : workouts = List.unmodifiable(workouts);
 
   static CollectionReference<Map<String, dynamic>> get _col =>
       FirebaseFirestore.instance.collection('routines');
 
-  static void _requireUser() {
-    if (FirebaseAuth.instance.currentUser == null) {
+  static String _requireUser() {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
       throw Exception('User not authenticated');
     }
+    return user.uid;
   }
 
   static Future<List<Routine>> loadRoutines() async {
-    _requireUser();
+    final uid = _requireUser();
 
-    final snapshot = await _col.get();
+    final snapshot = await _col.where('userID', isEqualTo: uid).get();
     return snapshot.docs.map((doc) {
       final data = doc.data();
       final rawWorkouts = data['workouts'];
@@ -84,25 +88,27 @@ class Routine {
         routineName: data['routineName'] as String?,
         description: data['description'] as String?,
         daysWorked: data['daysWorked'] as String?,
+        userID: data['userID'] as String?,
         workouts: workouts,
       );
     }).toList();
   }
 
   Future<String> addRoutine(Routine routine) async {
-    _requireUser();
+    final uid = _requireUser();
 
     final docRef = await _col.add({
       'routineName': routine.routineName,
       'description': routine.description,
       'daysWorked': routine.daysWorked,
+      'userID': uid,
       'workouts': routine.workouts.map((workout) => workout.toMap()).toList(),
     });
     return docRef.id;
   }
 
   Future<void> saveWorkouts(List<RoutineWorkout> workouts) async {
-    _requireUser();
+    final uid = _requireUser();
     final routineId = id;
     if (routineId == null) {
       throw StateError('Cannot update a routine without an ID.');
@@ -113,7 +119,7 @@ class Routine {
   }
 
   Future<void> deleteRoutine(String routineId) async {
-    _requireUser();
+    final uid = _requireUser();
     await _col.doc(routineId).delete();
   }
 }

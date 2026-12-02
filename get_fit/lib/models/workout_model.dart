@@ -15,26 +15,30 @@ class Workout {
   final String? id;
   final String? workoutName;
   final String? muscleGroup; 
+  final String? userID;
 
   Workout({
     this.id,
     required this.workoutName,
     required this.muscleGroup,
+    this.userID,
   });
 
   static CollectionReference<Map<String, dynamic>> get _col =>
       FirebaseFirestore.instance.collection('workouts');
 
-  static void _requireUser() {
-    if (FirebaseAuth.instance.currentUser == null) {
+  static String _requireUser() {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
       throw Exception('User not authenticated');
     }
+    return user.uid;
   }
 
   static Future<List<Workout>> loadWorkouts() async {
-    _requireUser();
+    final uid = _requireUser();
 
-    final snapshot = await _col.get();
+    final snapshot = await _col.where('userID', isEqualTo: uid).get();
 
     return snapshot.docs.map((doc) {
       final data = doc.data();
@@ -42,6 +46,7 @@ class Workout {
         id: doc.id,
         workoutName: data['workoutName'] as String?,
         muscleGroup: data['muscleGroup'] as String?,
+        userID: data['userID'] as String?,
       );
     }).toList();
   }
@@ -53,12 +58,13 @@ class Workout {
     final docRef = await _col.add({
       'workoutName': workout.workoutName,
       'muscleGroup': workout.muscleGroup,
+      'userID': workout.userID,
     });
     return docRef.id;
   }
 
   static Future<void> deleteWorkout(String workoutId) async {
-    _requireUser();
+    final uid = _requireUser();
     await _col.doc(workoutId).delete();
   }
 }
