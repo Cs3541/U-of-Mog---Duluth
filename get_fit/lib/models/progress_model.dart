@@ -85,8 +85,12 @@ class ProgressModel {
         final completedAt = workout.data()['completedAt'];
         if (completedAt is! Timestamp) continue;
 
-        final weekIndex =
-            _weekStart(completedAt.toDate()).difference(firstWeek).inDays ~/ 7;
+        final completedWeek = _weekStart(completedAt.toDate());
+        final elapsedWeeks =
+            (_calendarDayNumber(completedWeek) -
+                _calendarDayNumber(firstWeek)) ~/
+            7;
+        final weekIndex = elapsedWeeks;
         if (weekIndex < 0 || weekIndex >= weeksToShow) continue;
         workoutCounts[weekIndex]++;
         volumes[weekIndex] += await _workoutVolume(workout);
@@ -106,17 +110,22 @@ class ProgressModel {
     return day.subtract(Duration(days: day.weekday - DateTime.monday));
   }
 
+  int _calendarDayNumber(DateTime date) => DateTime.utc(
+    date.year,
+    date.month,
+    date.day,
+  ).difference(DateTime.utc(1970)).inDays;
+
   Future<double> _workoutVolume(
     QueryDocumentSnapshot<Map<String, dynamic>> workout,
   ) async {
     final data = workout.data();
     final List entries;
-    if (data['exercises'] is List) {
-      entries = data['exercises'] as List;
+    final exercises = data['exercises'];
+    if (exercises is List && exercises.isNotEmpty) {
+      entries = exercises;
     } else {
-      final sets = await workout.reference
-          .collection('sets')
-          .get(const GetOptions(source: Source.server));
+      final sets = await workout.reference.collection('sets').get();
       entries = sets.docs.map((set) => set.data()).toList();
     }
 
@@ -127,6 +136,7 @@ class ProgressModel {
       final reps = entry['reps'];
       final sets = entry['sets'];
       if (weight is! num || reps is! num) continue;
+      if (sets is num && (!sets.isFinite || sets != sets.toInt())) continue;
       final setCount = sets is num ? sets.toInt() : 1;
       if (!weight.isFinite ||
           !reps.isFinite ||
@@ -134,6 +144,7 @@ class ProgressModel {
           weight > 10000 ||
           reps < 1 ||
           reps > 1000 ||
+          reps != reps.toInt() ||
           setCount < 1 ||
           setCount > 100) {
         continue;

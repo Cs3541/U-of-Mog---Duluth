@@ -25,14 +25,21 @@ class ProgressChartData {
     List<WeeklyVolume> weeks, {
     DateTime? today,
   }) {
-    final volumes = weeks.map((week) => week.volume).toList();
+    final volumes = weeks
+        .map(
+          (week) =>
+              week.volume.isFinite && week.volume >= 0 ? week.volume : 0.0,
+        )
+        .toList();
     var maxVolume = 0.0;
     for (final volume in volumes) {
       if (volume > maxVolume) maxVolume = volume;
     }
 
     final thisWeek = _weekStart(today ?? DateTime.now());
-    final firstWeek = thisWeek.subtract(Duration(days: 7 * (weeks.length - 1)));
+    final firstWeek = _weekStart(
+      _addCalendarDays(thisWeek, -7 * (weeks.length - 1)),
+    );
     return ProgressChartData(
       values: [
         for (final volume in volumes) maxVolume == 0 ? 0 : volume / maxVolume,
@@ -40,13 +47,16 @@ class ProgressChartData {
       weeklyVolumes: volumes,
       weekLabels: [
         for (var index = 0; index < weeks.length; index++)
-          _formatDate(firstWeek.add(Duration(days: 7 * index))),
+          _formatDate(_addCalendarDays(firstWeek, 7 * index)),
       ],
       volumeLabels: [
-        for (var index = 0; index <= 4; index++)
-          _formatVolume(maxVolume * (index + 1) / 5),
+        for (var index = 0; index < 5; index++)
+          _formatVolume(maxVolume * index / 4),
       ],
-      hasWorkouts: weeks.any((week) => week.workoutCount > 0),
+      hasWorkouts: weeks.any(
+        (week) =>
+            week.workoutCount > 0 && week.volume.isFinite && week.volume > 0,
+      ),
     );
   }
 
@@ -73,6 +83,11 @@ class ProgressChartData {
     final weeklyChange = variance == 0 ? 0.0 : covariance / variance;
     final intercept = meanY - weeklyChange * meanX;
     final nextWeekVolume = intercept + weeklyChange * count;
+    if (!weeklyChange.isFinite ||
+        !intercept.isFinite ||
+        !nextWeekVolume.isFinite) {
+      return const ProgressGraphAnalysis(hasData: false);
+    }
     return ProgressGraphAnalysis(
       hasData: true,
       weeklyChange: weeklyChange,
@@ -83,6 +98,12 @@ class ProgressChartData {
   static DateTime _weekStart(DateTime date) {
     final day = DateTime(date.year, date.month, date.day);
     return day.subtract(Duration(days: day.weekday - DateTime.monday));
+  }
+
+  static DateTime _addCalendarDays(DateTime date, int days) {
+    final utcDate = DateTime.utc(date.year, date.month, date.day);
+    final shifted = utcDate.add(Duration(days: days));
+    return DateTime(shifted.year, shifted.month, shifted.day);
   }
 
   static String _formatDate(DateTime date) => '${date.month}/${date.day}';
@@ -143,7 +164,11 @@ class ProgressPresenter {
     }
 
     final weeklyVolumes = [
-      for (var index = 0; index < chart.weekLabels.length; index++)
+      for (
+        var index = 0;
+        index < chart.weekLabels.length && index < chart.weeklyVolumes.length;
+        index++
+      )
         '${chart.weekLabels[index]}: ${_formatVolume(chart.weeklyVolumes[index])} lbs',
     ];
     return 'My workout volume over the last five weeks:\n'
@@ -164,6 +189,10 @@ class ProgressPresenter {
     if (recipients.contains(uid)) {
       return 'You cannot share progress with yourself.';
     }
+    final trimmedMessage = message.trim();
+    if (trimmedMessage.length > 500) {
+      return 'The progress message is too long.';
+    }
     if (graphImage.isEmpty || graphImage.length > 700 * 1024) {
       return 'Could not share the graph image. Please try again.';
     }
@@ -182,7 +211,7 @@ class ProgressPresenter {
         senderName: sender.first.displayName,
         recipientUids: recipients,
         summary: buildShareSummary(chart),
-        message: message.trim(),
+        message: trimmedMessage,
         graphImage: graphImage,
       );
       return null;
